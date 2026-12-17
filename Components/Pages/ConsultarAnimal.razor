@@ -1,0 +1,167 @@
+@page "/consultar-animal"
+@rendermode InteractiveServer
+@using DenunciaAnimalWeb.Data
+@using DenunciaAnimalWeb.Models
+@using Microsoft.EntityFrameworkCore
+@inject AppDbContext Db
+
+<PageTitle>Consultar Estado de Reporte</PageTitle>
+
+<div class="container my-4" style="max-width: 760px;">
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-primary text-white py-3">
+            <h3 class="mb-0">🔍 Consultar Estado de Reporte</h3>
+            <small>Ingresa el número de folio que recibiste al enviar tu denuncia ciudadana.</small>
+        </div>
+
+        <div class="card-body p-4">
+            <div class="row g-2 align-items-end mb-4">
+                <div class="col-sm-8">
+                    <label class="form-label fw-semibold">Número de folio</label>
+                    <input type="text"
+                           class="form-control form-control-lg text-uppercase"
+                           @bind="folioBuscado"
+                           @onkeyup="DetectarEnter"
+                           placeholder="Ej. MA-2026-4821" />
+                </div>
+                <div class="col-sm-4 d-grid">
+                    <button class="btn btn-primary btn-lg" @onclick="BuscarFolio" disabled="@buscando">
+                        @(buscando ? "Buscando..." : "Consultar")
+                    </button>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(mensajeAviso))
+            {
+                <div class="alert alert-warning mb-0">@mensajeAviso</div>
+            }
+
+            @if (reporteEncontrado is not null)
+            {
+                <hr class="my-4" />
+
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div>
+                        <span class="text-muted small d-block">FOLIO CONSULTADO</span>
+                        <h4 class="mb-0 fw-bold text-primary">@reporteEncontrado.Folio</h4>
+                    </div>
+                    <span class="badge fs-6 @ObtenerClaseEstatus(reporteEncontrado.Estatus)">
+                        @reporteEncontrado.Estatus
+                    </span>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                        <div class="p-3 rounded bg-light border h-100">
+                            <div class="small text-muted">Fecha del reporte</div>
+                            <div class="fw-semibold">@reporteEncontrado.FechaReporte.ToString("dd/MM/yyyy HH:mm")</div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="p-3 rounded bg-light border h-100">
+                            <div class="small text-muted">Tipo de caso y urgencia</div>
+                            <div class="fw-semibold">@reporteEncontrado.Especie — Urgencia @reporteEncontrado.Urgencia</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-3 rounded bg-light border mb-3">
+                    <div class="small text-muted mb-1">Zona reportada</div>
+                    <div class="fw-semibold">@reporteEncontrado.Municipio, @reporteEncontrado.Colonia</div>
+                    <div class="small text-secondary">@reporteEncontrado.TipoMaltrato</div>
+                </div>
+
+                <div class="p-3 rounded border mb-3" style="background-color: #f8fbff;">
+                    <div class="fw-semibold small text-primary mb-1">📋 Seguimiento / Respuesta del inspector</div>
+                    @if (!string.IsNullOrWhiteSpace(reporteEncontrado.ObservacionesInspector))
+                    {
+                        <p class="mb-0">@reporteEncontrado.ObservacionesInspector</p>
+                    }
+                    else
+                    {
+                        <p class="mb-0 text-muted fst-italic">
+                            Aún no se han registrado observaciones. Tu reporte está en espera o en proceso de revisión.
+                        </p>
+                    }
+                </div>
+
+                @if (reporteEncontrado.Fotos.Any())
+                {
+                    <div class="mb-2">
+                        <div class="small text-muted fw-semibold mb-2">
+                            📷 Evidencias adjuntas (@reporteEncontrado.Fotos.Count)
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            @foreach (var foto in reporteEncontrado.Fotos)
+                            {
+                                <img src="@foto.RutaArchivo"
+                                     alt="Evidencia del folio @reporteEncontrado.Folio"
+                                     class="img-thumbnail"
+                                     style="width: 110px; height: 90px; object-fit: cover;" />
+                            }
+                        </div>
+                    </div>
+                }
+
+                <div class="mt-3 small text-muted">
+                    @(reporteEncontrado.EsAnonima
+                        ? "🔒 Reporte registrado de forma anónima."
+                        : "ℹ️ Por privacidad, los datos de contacto no se muestran en la consulta pública.")
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private string folioBuscado = string.Empty;
+    private ReporteAnimal? reporteEncontrado;
+    private string? mensajeAviso;
+    private bool buscando = false;
+
+    private async Task DetectarEnter(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await BuscarFolio();
+        }
+    }
+
+    private async Task BuscarFolio()
+    {
+        mensajeAviso = null;
+        reporteEncontrado = null;
+
+        var limpio = folioBuscado.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(limpio))
+        {
+            mensajeAviso = "Escribe un número de folio para realizar la consulta.";
+            return;
+        }
+
+        buscando = true;
+        try
+        {
+            reporteEncontrado = await Db.ReportesAnimales
+                .Include(r => r.Fotos)
+                .FirstOrDefaultAsync(r => r.Folio.ToUpper() == limpio);
+
+            if (reporteEncontrado is null)
+            {
+                mensajeAviso = $"No se encontró ningún reporte con el folio '{limpio}'. Verifica que esté bien escrito.";
+            }
+        }
+        finally
+        {
+            buscando = false;
+        }
+    }
+
+    private string ObtenerClaseEstatus(string estatus) => estatus switch
+    {
+        "Pendiente de revisión" => "bg-secondary",
+        "En revisión en sitio" => "bg-info text-dark",
+        "Rescatado / Atendido" => "bg-success",
+        _ => "bg-dark"
+    };
+}

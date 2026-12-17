@@ -1,0 +1,303 @@
+@page "/denunciar-animal"
+@rendermode InteractiveServer
+@using DenunciaAnimalWeb.Data
+@using DenunciaAnimalWeb.Models
+@inject AppDbContext Db
+@inject IWebHostEnvironment Entorno
+
+<PageTitle>Reportar Maltrato Animal</PageTitle>
+
+<div class="container my-4" style="max-width: 820px;">
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-success text-white py-3">
+            <h3 class="mb-0">🐾 Reporte Ciudadano de Maltrato Animal</h3>
+            <small>Ayúdanos a protegerlos. Tu reporte puede ser completamente anónimo.</small>
+        </div>
+
+        <div class="card-body p-4">
+            @if (!string.IsNullOrEmpty(folioGenerado))
+            {
+                <div class="alert alert-success shadow-sm" role="alert">
+                    <h4 class="alert-heading">✅ ¡Reporte registrado correctamente!</h4>
+                    <p>Gracias por alzar la voz. Guarda tu número de folio para consultar el seguimiento de inspección:</p>
+                    <div class="p-3 bg-white border rounded text-center my-3">
+                        <span class="text-muted d-block small">FOLIO DE SEGUIMIENTO</span>
+                        <strong class="fs-3 text-success">@folioGenerado</strong>
+                    </div>
+                    <p class="mb-3 small text-muted">
+                        @(reporteActual.EsAnonima
+                            ? "🔒 Este reporte se guardó de forma 100% anónima. Ningún dato personal fue registrado."
+                            : "📋 Tus datos de contacto quedaron resguardados únicamente para uso interno de los inspectores.")
+                    </p>
+                    <button class="btn btn-outline-success" @onclick="ReiniciarFormulario">
+                        Hacer otro reporte
+                    </button>
+                </div>
+            }
+            else
+            {
+                <EditForm Model="reporteActual" OnValidSubmit="GuardarReporte">
+                    <DataAnnotationsValidator />
+
+                    @if (!string.IsNullOrEmpty(mensajeError))
+                    {
+                        <div class="alert alert-danger">@mensajeError</div>
+                    }
+
+                    <!-- BLOQUE DE PRIVACIDAD Y DENUNCIA ANÓNIMA -->
+                    <div class="p-3 mb-4 rounded border bg-light">
+                        <div class="form-check form-switch fs-5">
+                            <InputCheckbox id="chkAnonima" class="form-check-input" @bind-Value="reporteActual.EsAnonima" />
+                            <label class="form-check-label fw-bold text-dark" for="chkAnonima">
+                                🔒 Realizar denuncia anónima
+                            </label>
+                        </div>
+                        <p class="text-muted small mb-0 mt-1">
+                            @if (reporteActual.EsAnonima)
+                            {
+                                <span>Tu identidad está protegida. No te pediremos nombre ni teléfono para evitar conflictos vecinales o represalias.</span>
+                            }
+                            else
+                            {
+                                <span>Si deseas que un inspector pueda contactarte para ampliar detalles o ubicar el domicilio, deja tus datos abajo (uso confidencial).</span>
+                            }
+                        </p>
+
+                        @if (!reporteActual.EsAnonima)
+                        {
+                            <div class="row g-3 mt-2">
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold">Tu nombre (opcional)</label>
+                                    <InputText class="form-control" @bind-Value="reporteActual.NombreDenunciante" placeholder="Ej. María López" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold">Teléfono de contacto (opcional)</label>
+                                    <InputText class="form-control" @bind-Value="reporteActual.TelefonoDenunciante" placeholder="Ej. 311 000 0000" />
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <!-- DATOS DEL ANIMAL Y SITUACIÓN -->
+                    <h5 class="border-bottom pb-2 mb-3 text-success">1. Datos del animal y situación</h5>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Tipo de animal *</label>
+                            <InputSelect class="form-select" @bind-Value="reporteActual.Especie">
+                                <option value="">-- Selecciona --</option>
+                                <option value="Perro">Perro</option>
+                                <option value="Gato">Gato</option>
+                                <option value="Caballo / Equino">Caballo / Equino</option>
+                                <option value="Ave">Ave</option>
+                                <option value="Animal de granja">Animal de granja</option>
+                                <option value="Otro">Otro</option>
+                            </InputSelect>
+                            <ValidationMessage For="@(() => reporteActual.Especie)" class="text-danger small" />
+                        </div>
+
+                        <div class="col-md-5">
+                            <label class="form-label fw-semibold">Tipo de maltrato *</label>
+                            <InputSelect class="form-select" @bind-Value="reporteActual.TipoMaltrato">
+                                <option value="">-- Selecciona --</option>
+                                <option value="Abandono en domicilio o vía pública">Abandono en domicilio o vía pública</option>
+                                <option value="Sin agua, alimento o resguardo del sol/lluvia">Sin agua, alimento o resguardo</option>
+                                <option value="Encadenado o en espacio muy reducido">Encadenado / espacio reducido</option>
+                                <option value="Golpes o agresión física">Golpes o agresión física</option>
+                                <option value="Herido o enfermo sin atención veterinaria">Herido o enfermo sin atención</option>
+                                <option value="Otro tipo de maltrato">Otro tipo de maltrato</option>
+                            </InputSelect>
+                            <ValidationMessage For="@(() => reporteActual.TipoMaltrato)" class="text-danger small" />
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label fw-semibold">Nivel de urgencia *</label>
+                            <InputSelect class="form-select" @bind-Value="reporteActual.Urgencia">
+                                <option value="Alta">🔴 Alta (Riesgo vital)</option>
+                                <option value="Media">🟡 Media</option>
+                                <option value="Baja">🟢 Baja</option>
+                            </InputSelect>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Descripción de los hechos *</label>
+                            <InputTextArea class="form-control" rows="3" @bind-Value="reporteActual.Descripcion"
+                                           placeholder="Describe el estado del animal, desde cuándo ocurre y cualquier detalle útil para los inspectores..." />
+                            <ValidationMessage For="@(() => reporteActual.Descripcion)" class="text-danger small" />
+                        </div>
+                    </div>
+
+                    <!-- UBICACIÓN -->
+                    <h5 class="border-bottom pb-2 mb-3 text-success">2. Ubicación donde se encuentra el animal</h5>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Municipio *</label>
+                            <InputText class="form-control" @bind-Value="reporteActual.Municipio" placeholder="Ej. Tepic / Xalisco" />
+                            <ValidationMessage For="@(() => reporteActual.Municipio)" class="text-danger small" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Colonia o localidad *</label>
+                            <InputText class="form-control" @bind-Value="reporteActual.Colonia" placeholder="Ej. Centro" />
+                            <ValidationMessage For="@(() => reporteActual.Colonia)" class="text-danger small" />
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Calle y número (o ubicación exacta) *</label>
+                            <InputText class="form-control" @bind-Value="reporteActual.CalleYNumero" placeholder="Ej. Calle Hidalgo #123" />
+                            <ValidationMessage For="@(() => reporteActual.CalleYNumero)" class="text-danger small" />
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Referencias visuales (opcional)</label>
+                            <InputText class="form-control" @bind-Value="reporteActual.Referencias"
+                                       placeholder="Ej. Casa color blanco con portón negro, entre calle Juárez y Morelos" />
+                        </div>
+                    </div>
+
+                    <!-- EVIDENCIA FOTOGRÁFICA MÚLTIPLE -->
+                    <h5 class="border-bottom pb-2 mb-3 text-success">3. Evidencia fotográfica (máximo 5 fotos)</h5>
+                    <div class="mb-4">
+                        <label class="form-label">Selecciona una o varias fotos donde se aprecie al animal y su entorno:</label>
+                        <InputFile OnChange="SeleccionarFotos" multiple accept=".jpg,.jpeg,.png,.webp" class="form-control" />
+                        <div class="form-text">Puedes elegir hasta 5 imágenes (JPG, PNG o WEBP, máximo 8 MB por foto).</div>
+
+                        @if (vistasPrevias.Any())
+                        {
+                            <div class="d-flex flex-wrap gap-2 mt-3">
+                                @foreach (var img in vistasPrevias)
+                                {
+                                    <div class="border rounded p-1 bg-light text-center" style="width: 110px;">
+                                        <img src="@img.UrlPreview" class="img-fluid rounded" style="height: 80px; object-fit: cover;" />
+                                        <small class="d-block text-truncate text-muted mt-1" style="font-size: 0.7rem;">@img.Nombre</small>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-success btn-lg" disabled="@guardando">
+                            @(guardando ? "Enviando reporte..." : "Enviar Reporte de Maltrato")
+                        </button>
+                    </div>
+                </EditForm>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private ReporteAnimal reporteActual = new();
+    private List<ArchivoSeleccionado> vistasPrevias = new();
+    private string? folioGenerado;
+    private string? mensajeError;
+    private bool guardando = false;
+
+    private class ArchivoSeleccionado
+    {
+        public string Nombre { get; set; } = string.Empty;
+        public string Extension { get; set; } = string.Empty;
+        public string UrlPreview { get; set; } = string.Empty;
+        public byte[] Bytes { get; set; } = Array.Empty<byte>();
+    }
+
+    private async Task SeleccionarFotos(InputFileChangeEventArgs e)
+    {
+        mensajeError = null;
+        vistasPrevias.Clear();
+
+        var archivos = e.GetMultipleFiles(5);
+        long maxTamano = 8 * 1024 * 1024; // 8 MB por imagen
+
+        foreach (var archivo in archivos)
+        {
+            if (archivo.Size > maxTamano)
+            {
+                mensajeError = $"La imagen '{archivo.Name}' supera los 8 MB permitidos.";
+                vistasPrevias.Clear();
+                return;
+            }
+
+            using var stream = archivo.OpenReadStream(maxTamano);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            var bytes = ms.ToArray();
+
+            var base64 = Convert.ToBase64String(bytes);
+            var previewUrl = $"data:{archivo.ContentType};base64,{base64}";
+
+            vistasPrevias.Add(new ArchivoSeleccionado
+            {
+                Nombre = archivo.Name,
+                Extension = Path.GetExtension(archivo.Name),
+                UrlPreview = previewUrl,
+                Bytes = bytes
+            });
+        }
+    }
+
+    private async Task GuardarReporte()
+    {
+        mensajeError = null;
+
+        if (!vistasPrevias.Any())
+        {
+            mensajeError = "Por favor adjunta al menos 1 fotografía como evidencia.";
+            return;
+        }
+
+        guardando = true;
+
+        try
+        {
+            // Si marcó denuncia anónima, limpiamos cualquier dato personal por seguridad
+            if (reporteActual.EsAnonima)
+            {
+                reporteActual.NombreDenunciante = null;
+                reporteActual.TelefonoDenunciante = null;
+            }
+
+            // Generar folio único tipo MA-2026-4821
+            var aleatorio = Random.Shared.Next(1000, 9999);
+            reporteActual.Folio = $"MA-{DateTime.Now.Year}-{aleatorio}";
+            reporteActual.FechaReporte = DateTime.Now;
+
+            var carpetaDestino = Path.Combine(Entorno.WebRootPath ?? "wwwroot", "evidencias_animales");
+            Directory.CreateDirectory(carpetaDestino);
+
+            foreach (var foto in vistasPrevias)
+            {
+                var nombreUnico = $"{Guid.NewGuid()}{foto.Extension}";
+                var rutaFisica = Path.Combine(carpetaDestino, nombreUnico);
+
+                await File.WriteAllBytesAsync(rutaFisica, foto.Bytes);
+
+                reporteActual.Fotos.Add(new FotoEvidencia
+                {
+                    RutaArchivo = $"/evidencias_animales/{nombreUnico}"
+                });
+            }
+
+            Db.ReportesAnimales.Add(reporteActual);
+            await Db.SaveChangesAsync();
+
+            folioGenerado = reporteActual.Folio;
+        }
+        catch (Exception ex)
+        {
+            mensajeError = $"Ocurrió un error al guardar el reporte: {ex.Message}";
+        }
+        finally
+        {
+            guardando = false;
+        }
+    }
+
+    private void ReiniciarFormulario()
+    {
+        reporteActual = new ReporteAnimal();
+        vistasPrevias.Clear();
+        folioGenerado = null;
+        mensajeError = null;
+    }
+}

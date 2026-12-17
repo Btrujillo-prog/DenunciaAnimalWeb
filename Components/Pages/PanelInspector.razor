@@ -1,0 +1,342 @@
+@page "/panel-inspector"
+@rendermode InteractiveServer
+@using DenunciaAnimalWeb.Data
+@using DenunciaAnimalWeb.Models
+@using Microsoft.EntityFrameworkCore
+@inject AppDbContext Db
+
+<PageTitle>Panel de Inspectores - Denuncia Animal</PageTitle>
+
+<div class="container my-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div>
+            <h2 class="mb-0 text-dark">🛡️ Panel de Inspectores</h2>
+            <small class="text-muted">Revisión de reportes ciudadanos, evidencia fotográfica y seguimiento en campo.</small>
+        </div>
+        <button class="btn btn-outline-secondary" @onclick="CargarReportes">
+            🔄 Actualizar lista
+        </button>
+    </div>
+
+    @if (!autenticado)
+    {
+        <div class="card shadow-sm border-0 mx-auto" style="max-width: 420px;">
+            <div class="card-body p-4">
+                <h5 class="card-title mb-3">Acceso para Inspectores</h5>
+                <p class="text-muted small">Ingresa la clave de acceso del área de inspección para revisar los reportes.</p>
+
+                @if (!string.IsNullOrEmpty(errorAcceso))
+                {
+                    <div class="alert alert-danger py-2 small">@errorAcceso</div>
+                }
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Clave de acceso</label>
+                    <input type="password" class="form-control" @bind="claveIngresada" @onkeyup="DetectarEnter" placeholder="Escribe la clave" />
+                    <div class="form-text">Clave de prueba para demostración: <code>Inspector2026</code></div>
+                </div>
+
+                <button class="btn btn-success w-100" @onclick="IniciarSesion">Entrar al panel</button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- RESUMEN RÁPIDO -->
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm text-center p-3 bg-light">
+                    <div class="fs-4 fw-bold text-dark">@reportes.Count</div>
+                    <small class="text-muted">Total de reportes</small>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm text-center p-3 bg-light">
+                    <div class="fs-4 fw-bold text-danger">@reportes.Count(r => r.Urgencia == "Alta")</div>
+                    <small class="text-muted">Urgencia Alta</small>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm text-center p-3 bg-light">
+                    <div class="fs-4 fw-bold text-warning">@reportes.Count(r => r.Estatus == "Pendiente de revisión")</div>
+                    <small class="text-muted">Pendientes</small>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm text-center p-3 bg-light">
+                    <div class="fs-4 fw-bold text-success">@reportes.Count(r => r.Estatus == "Rescatado / Atendido")</div>
+                    <small class="text-muted">Atendidos</small>
+                </div>
+            </div>
+        </div>
+
+        <!-- FILTROS Y BÚSQUEDA -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold">Buscar por folio, colonia, calle o especie</label>
+                        <input type="text" class="form-control" @bind="textoBusqueda" @bind:event="oninput"
+                               placeholder="Ej. MA-2026, Centro, Perro, Hidalgo..." />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Filtrar por estatus</label>
+                        <select class="form-select" @bind="filtroEstatus">
+                            <option value="Todos">Todos los estatus</option>
+                            <option value="Pendiente de revisión">Pendiente de revisión</option>
+                            <option value="En revisión en sitio">En revisión en sitio</option>
+                            <option value="Rescatado / Atendido">Rescatado / Atendido</option>
+                            <option value="No procede">No procede</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Filtrar por urgencia</label>
+                        <select class="form-select" @bind="filtroUrgencia">
+                            <option value="Todas">Todas las urgencias</option>
+                            <option value="Alta">Alta</option>
+                            <option value="Media">Media</option>
+                            <option value="Baja">Baja</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(mensajeGuardado))
+        {
+            <div class="alert alert-success alert-dismissible fade show" role="alert">
+                @mensajeGuardado
+                <button type="button" class="btn-close" @onclick="() => mensajeGuardado = null"></button>
+            </div>
+        }
+
+        <!-- LISTADO DE REPORTES -->
+        @if (!ReportesFiltrados.Any())
+        {
+            <div class="alert alert-info">No se encontraron reportes con los filtros seleccionados.</div>
+        }
+        else
+        {
+            @foreach (var rep in ReportesFiltrados)
+            {
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+                        <div>
+                            <span class="badge bg-dark me-2">@rep.Folio</span>
+                            <span class="badge @ObtenerClaseUrgencia(rep.Urgencia) me-2">Urgencia: @rep.Urgencia</span>
+                            <span class="badge @ObtenerClaseEstatus(rep.Estatus)">@rep.Estatus</span>
+                        </div>
+                        <small class="text-muted">📅 @rep.FechaReporte.ToString("dd/MM/yyyy HH:mm")</small>
+                    </div>
+
+                    <div class="card-body">
+                        <div class="row g-4">
+                            <!-- INFORMACIÓN DEL CASO -->
+                            <div class="col-lg-6">
+                                <h5 class="mb-2">@rep.Especie — <span class="text-secondary fs-6">@rep.TipoMaltrato</span></h5>
+                                <p class="mb-3">@rep.Descripcion</p>
+
+                                <div class="p-3 rounded bg-light border mb-3">
+                                    <div class="fw-semibold small text-uppercase text-muted mb-1">📍 Ubicación del reporte</div>
+                                    <div><strong>Municipio / Colonia:</strong> @rep.Municipio — @rep.Colonia</div>
+                                    <div><strong>Calle y número:</strong> @rep.CalleYNumero</div>
+                                    @if (!string.IsNullOrWhiteSpace(rep.Referencias))
+                                    {
+                                        <div><strong>Referencias:</strong> @rep.Referencias</div>
+                                    }
+                                </div>
+
+                                <div class="small text-muted">
+                                    @if (rep.EsAnonima)
+                                    {
+                                        <span>🔒 <strong>Denuncia Anónima:</strong> Datos del reportante protegidos.</span>
+                                    }
+                                    else
+                                    {
+                                        <span>
+                                            👤 <strong>Contacto opcional:</strong>
+                                            @(string.IsNullOrWhiteSpace(rep.NombreDenunciante) ? "Sin nombre" : rep.NombreDenunciante)
+                                            @if (!string.IsNullOrWhiteSpace(rep.TelefonoDenunciante))
+                                            {
+                                                <span> | Tel: <strong>@rep.TelefonoDenunciante</strong></span>
+                                            }
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+
+                            <!-- GALERÍA DE FOTOS DEL REPORTE -->
+                            <div class="col-lg-6">
+                                <div class="fw-semibold small text-uppercase text-muted mb-2">
+                                    📷 Evidencia fotográfica (@rep.Fotos.Count @(rep.Fotos.Count == 1 ? "foto" : "fotos"))
+                                </div>
+
+                                @if (rep.Fotos.Any())
+                                {
+                                    <div class="d-flex flex-wrap gap-2">
+                                        @foreach (var foto in rep.Fotos)
+                                        {
+                                            <img src="@foto.RutaArchivo"
+                                                 alt="Evidencia @rep.Folio"
+                                                 class="img-thumbnail"
+                                                 style="width: 120px; height: 100px; object-fit: cover; cursor: pointer;"
+                                                 title="Haz clic para ver en tamaño grande"
+                                                 @onclick="() => AbrirFotoModal(foto.RutaArchivo, rep.Folio)" />
+                                        }
+                                    </div>
+                                    <small class="text-muted d-block mt-1">Toca cualquier foto para ampliarla.</small>
+                                }
+                                else
+                                {
+                                    <div class="text-muted small fst-italic">Sin fotografías adjuntas.</div>
+                                }
+                            </div>
+                        </div>
+
+                        <hr class="my-4" />
+
+                        <!-- SEGUIMIENTO Y APROBACIÓN / ACTUALIZACIÓN DEL INSPECTOR -->
+                        <div class="row g-3 align-items-end">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Estatus de inspección</label>
+                                <select class="form-select" @bind="rep.Estatus">
+                                    <option value="Pendiente de revisión">Pendiente de revisión</option>
+                                    <option value="En revisión en sitio">En revisión en sitio</option>
+                                    <option value="Rescatado / Atendido">Rescatado / Atendido</option>
+                                    <option value="No procede">No procede</option>
+                                </select>
+                            </div>
+
+                            <div class="col-md-5">
+                                <label class="form-label small fw-semibold">Observaciones del inspector / resolución</label>
+                                <input type="text" class="form-control" @bind="rep.ObservacionesInspector"
+                                       placeholder="Ej. Se acudió al domicilio, se notificó al propietario y se dio seguimiento..." />
+                            </div>
+
+                            <div class="col-md-3 d-grid">
+                                <button class="btn btn-primary" @onclick="() => GuardarSeguimiento(rep)">
+                                    💾 Guardar seguimiento
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+    }
+</div>
+
+<!-- MODAL PARA VER FOTO EN GRANDE -->
+@if (!string.IsNullOrEmpty(fotoAmpliadaUrl))
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.75);" @onclick="CerrarFotoModal">
+        <div class="modal-dialog modal-dialog-centered modal-lg" @onclick:stopPropagation="true">
+            <div class="modal-content bg-dark text-white border-0">
+                <div class="modal-header border-secondary">
+                    <h6 class="modal-title">Evidencia del folio @folioFotoAmpliada</h6>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CerrarFotoModal"></button>
+                </div>
+                <div class="modal-body text-center p-2">
+                    <img src="@fotoAmpliadaUrl" class="img-fluid rounded" style="max-height: 75vh; object-fit: contain;" />
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool autenticado = false;
+    private string claveIngresada = string.Empty;
+    private string? errorAcceso;
+
+    private List<ReporteAnimal> reportes = new();
+    private string textoBusqueda = string.Empty;
+    private string filtroEstatus = "Todos";
+    private string filtroUrgencia = "Todas";
+    private string? mensajeGuardado;
+
+    private string? fotoAmpliadaUrl;
+    private string? folioFotoAmpliada;
+
+    private IEnumerable<ReporteAnimal> ReportesFiltrados => reportes.Where(r =>
+    {
+        bool coincideEstatus = filtroEstatus == "Todos" || r.Estatus == filtroEstatus;
+        bool coincideUrgencia = filtroUrgencia == "Todas" || r.Urgencia == filtroUrgencia;
+
+        bool coincideTexto = string.IsNullOrWhiteSpace(textoBusqueda) ||
+            r.Folio.Contains(textoBusqueda, StringComparison.OrdinalIgnoreCase) ||
+            r.Colonia.Contains(textoBusqueda, StringComparison.OrdinalIgnoreCase) ||
+            r.Municipio.Contains(textoBusqueda, StringComparison.OrdinalIgnoreCase) ||
+            r.CalleYNumero.Contains(textoBusqueda, StringComparison.OrdinalIgnoreCase) ||
+            r.Especie.Contains(textoBusqueda, StringComparison.OrdinalIgnoreCase) ||
+            r.TipoMaltrato.Contains(textoBusqueda, StringComparison.OrdinalIgnoreCase);
+
+        return coincideEstatus && coincideUrgencia && coincideTexto;
+    });
+
+    private async Task IniciarSesion()
+    {
+        if (claveIngresada.Trim() == "Inspector2026")
+        {
+            autenticado = true;
+            errorAcceso = null;
+            await CargarReportes();
+        }
+        else
+        {
+            errorAcceso = "Clave incorrecta. Intenta de nuevo.";
+        }
+    }
+
+    private async Task DetectarEnter(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await IniciarSesion();
+        }
+    }
+
+    private async Task CargarReportes()
+    {
+        reportes = await Db.ReportesAnimales
+            .Include(r => r.Fotos)
+            .OrderByDescending(r => r.Urgencia == "Alta")
+            .ThenByDescending(r => r.FechaReporte)
+            .ToListAsync();
+    }
+
+    private async Task GuardarSeguimiento(ReporteAnimal reporte)
+    {
+        Db.ReportesAnimales.Update(reporte);
+        await Db.SaveChangesAsync();
+        mensajeGuardado = $"Seguimiento guardado para el folio {reporte.Folio} (Estatus: {reporte.Estatus}).";
+        await CargarReportes();
+    }
+
+    private void AbrirFotoModal(string url, string folio)
+    {
+        fotoAmpliadaUrl = url;
+        folioFotoAmpliada = folio;
+    }
+
+    private void CerrarFotoModal()
+    {
+        fotoAmpliadaUrl = null;
+        folioFotoAmpliada = null;
+    }
+
+    private string ObtenerClaseUrgencia(string urgencia) => urgencia switch
+    {
+        "Alta" => "bg-danger",
+        "Media" => "bg-warning text-dark",
+        _ => "bg-success"
+    };
+
+    private string ObtenerClaseEstatus(string estatus) => estatus switch
+    {
+        "Pendiente de revisión" => "bg-secondary",
+        "En revisión en sitio" => "bg-info text-dark",
+        "Rescatado / Atendido" => "bg-success",
+        _ => "bg-dark"
+    };
+}

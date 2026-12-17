@@ -1,0 +1,66 @@
+﻿@page "/"
+
+<PageTitle>Inicio - Denuncia Animal</PageTitle>
+
+<div class="container my-4" style="max-width: 960px;">
+    <div class="p-4 p-md-5 mb-4 rounded-3 text-white shadow-sm" style="background: linear-gradient(135deg, #198754 0%, #146c43 100%);">
+        <div class="col-lg-10 px-0">
+            <h1 class="display-6 fw-bold">🐾 Plataforma Ciudadana de Protección Animal</h1>
+            <p class="lead my-3">
+                Reporta casos de maltrato, abandono o riesgo animal de forma rápida, segura y opcionalmente anónima, adjuntando evidencia fotográfica para atención oportuna.
+            </p>
+            <div class="d-flex flex-wrap gap-2 mt-4">
+                <a href="denunciar-animal" class="btn btn-light btn-lg fw-semibold text-success">
+                    📝 Levantar un reporte
+                </a>
+                <a href="consultar-animal" class="btn btn-outline-light btn-lg">
+                    🔍 Consultar mi folio
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-md-4">
+            <div class="card h-100 border-0 shadow-sm">
+                <div class="card-body">
+                    <h5 class="card-title text-success">1. Reporte Seguro</h5>
+                    <p class="card-text text-muted small">
+                        Elige si deseas mantener tu reporte 100% anónimo para evitar conflictos vecinales, indica la ubicación y sube hasta 5 fotografías del caso.
+                    </p>
+                </div>
+                <div class="card-footer bg-transparent border-0 pb-3">
+                    <a href="denunciar-animal" class="btn btn-sm btn-outline-success">Ir al formulario →</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card h-100 border-0 shadow-sm">
+                <div class="card-body">
+                    <h5 class="card-title text-primary">2. Seguimiento por Folio</h5>
+                    <p class="card-text text-muted small">
+                        Al registrar tu denuncia recibes un código único (ej. <code>MA-2026-0001</code>) para revisar en cualquier momento si ya fue atendida.
+                    </p>
+                </div>
+                <div class="card-footer bg-transparent border-0 pb-3">
+                    <a href="consultar-animal" class="btn btn-sm btn-outline-primary">Consultar folio →</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card h-100 border-0 shadow-sm">
+                <div class="card-body">
+                    <h5 class="card-title text-dark">3. Atención en Campo</h5>
+                    <p class="card-text text-muted small">
+                        Los inspectores filtran casos por urgencia y colonia, revisan la galería de evidencias y registran el resultado de la visita.
+                    </p>
+                </div>
+                <div class="card-footer bg-transparent border-0 pb-3">
+                    <a href="panel-inspector" class="btn btn-sm btn-outline-dark">Acceso inspectores →</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
